@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>RGB Pixel Editor · ESP32 WS2812B</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Padauk & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Padauk:wght@400;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Padauk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f3f5f8;
+      color: #111827;
+      font-family: 'Inter', 'Padauk', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Custom subtle scrollbar for code blocks and zoomed grid */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #e5e7eb;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #9ca3af;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #6b7280;
+    }
+
+    /* Prevent accidental text selection while drawing on grid */
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-4 px-3 sm:px-6 flex justify-center">
+
+  <!-- Main App Container -->
+  <main class="w-full max-w-xl bg-white rounded-3xl shadow-sm border border-gray-200/80 p-4 sm:p-6 space-y-6">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="border-b border-gray-100 pb-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-gray-900">
+            RGB Pixel Editor
+          </h1>
+          <p id="headerSubtitle" class="text-xs sm:text-sm text-gray-500 mt-1 font-medium">
+            ESP32 · WS2811 / WS2812B · 16 × 25
+          </p>
+        </div>
+        <span id="totalPixelsBadge" class="shrink-0 bg-emerald-100 text-emerald-700 font-bold text-xs sm:text-sm px-3.5 py-1.5 rounded-full">
+          400 Pixels
+        </span>
+      </div>
+    </header>
+
+    <!-- ==================== MATRIX SIZE SECTION ==================== -->
+    <section class="bg-gray-50/70 border border-gray-200/80 rounded-2xl p-4 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <h2 class="text-base sm:text-lg font-bold text-gray-900 leading-snug">
+          Matrix အရွယ်အစား (Rows × Columns)
+        </h2>
+        <span class="text-xs font-semibold text-gray-400 shrink-0 mt-1">1 - 64</span>
+      </div>
+
+      <!-- Rows & Columns Input Cards -->
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block bg-white border border-gray-200 rounded-2xl p-3.5 shadow-2xs focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 transition">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            ROWS (အတန်း)
+          </span>
+          <input
+            id="rowsInput"
+            type="number"
+            min="1"
+            max="64"
+            value="16"
+            class="mt-1.5 w-full text-xl sm:text-2xl font-extrabold text-gray-900 bg-transparent focus:outline-none"
+          />
+        </label>
+
+        <label class="block bg-white border border-gray-200 rounded-2xl p-3.5 shadow-2xs focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-100 transition">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-gray-500">
+            COLUMNS (အတိုင်)
+          </span>
+          <input
+            id="colsInput"
+            type="number"
+            min="1"
+            max="64"
+            value="25"
+            class="mt-1.5 w-full text-xl sm:text-2xl font-extrabold text-gray-900 bg-transparent focus:outline-none"
+          />
+        </label>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <span class="text-xs font-semibold text-gray-500 mr-1">Presets:</span>
+        <button type="button" data-rows="8" data-cols="16" class="preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 transition">
+          8 × 16
+        </button>
+        <button type="button" data-rows="8" data-cols="32" class="preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 transition">
+          8 × 32
+        </button>
+        <button type="button" data-rows="16" data-cols="16" class="preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 transition">
+          16 × 16
+        </button>
+        <button type="button" data-rows="16" data-cols="25" class="preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-xs transition">
+          16 × 25
+        </button>
+      </div>
+    </section>
+
+    <hr class="border-gray-100" />
+
+    <!-- ==================== SECTION 1: COLOR PALETTE (20 COLORS) ==================== -->
+    <section class="space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base sm:text-lg font-bold text-gray-900">
+          1. အရောင်ရွေးပါ
+        </h2>
+        <span class="text-xs font-semibold text-gray-400">
+          20 Colors (ID 0–19)
+        </span>
+      </div>
+
+      <!-- 3-Column Palette Grid -->
+      <div id="paletteContainer" class="grid grid-cols-3 gap-2.5">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <hr class="border-gray-100" />
+
+    <!-- ==================== SECTION 2: PIXEL GRID EDITOR ==================== -->
+    <section class="space-y-3.5">
+      <h2 class="text-base sm:text-lg font-bold text-gray-900">
+        2. Pixel ပေါ်မှာ နှိပ်ပြီး အရောင်ချယ်ပါ
+      </h2>
+
+      <!-- Selected Color Indicator & Mobile Zoom Controls Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Active Color Pill -->
+        <div class="inline-flex items-center gap-2 bg-sky-50/80 border border-sky-200/80 px-3.5 py-1.5 rounded-full">
+          <span id="selectedColorDot" class="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10" style="background-color: #00ff00;"></span>
+          <span id="selectedColorLabel" class="text-xs sm:text-sm font-bold text-sky-950">
+            Selected: GREEN (ID: 1)
+          </span>
+        </div>
+
+        <!-- Zoom In / Out / Reset Controls -->
+        <div class="inline-flex items-center bg-gray-100 border border-gray-200 rounded-full p-0.5 shadow-2xs">
+          <button
+            id="zoomOutBtn"
+            type="button"
+            title="Zoom Out"
+            class="w-8 h-8 flex items-center justify-center rounded-full bg-white text-gray-700 font-bold text-base shadow-2xs hover:bg-gray-50 active:scale-95 transition"
+          >
+            −
+          </button>
+          <span
+            id="zoomPercentText"
+            class="px-2.5 text-xs font-bold text-gray-700 select-none"
+          >
+            100%
+          </span>
+          <button
+            id="zoomInBtn"
+            type="button"
+            title="Zoom In"
+            class="w-8 h-8 flex items-center justify-center rounded-full bg-white text-gray-700 font-bold text-base shadow-2xs hover:bg-gray-50 active:scale-95 transition"
+          >
+            +
+          </button>
+          <button
+            id="zoomResetBtn"
+            type="button"
+            title="Reset Zoom"
+            class="ml-0.5 px-2.5 h-8 rounded-full text-[11px] font-bold text-sky-700 hover:bg-white transition"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Matrix Canvas Container -->
+      <div class="bg-white border border-gray-200 rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-2xs">
+        <div class="flex items-center justify-between text-xs font-semibold text-gray-500">
+          <span id="colRangeLabel">Column: 0 - 24</span>
+          <span id="rowRangeLabel">Row: 0 - 15</span>
+        </div>
+
+        <!-- Scrollable Viewport for Zoomed Grid -->
+        <div
+          id="gridScrollViewport"
+          class="w-full overflow-auto max-h-[60vh] bg-gray-200/90 rounded-xl p-2 custom-scrollbar border border-gray-300/70"
+        >
+          <div
+            id="pixelGrid"
+            class="grid gap-[2px] mx-auto no-select"
+            style="width: 100%;"
+          >
+            <!-- Pixels generated dynamically -->
+          </div>
+        </div>
+
+        <p class="text-[11px] sm:text-xs text-gray-500 leading-relaxed pt-0.5">
+          အရောင်ချယ်ရန် Pixel ကို နှိပ်ပါ (သို့) ဆွဲခြယ်ပါ။ ဖုန်း Screen ငယ်ပါက <strong class="text-gray-700">+ / − Zoom</strong> ချဲ့ပြီး <strong class="text-gray-700">Scroll / Move</strong> ခလုတ်ဖြင့် ရွှေ့နိုင်ပါသည်။
+        </p>
+      </div>
+
+      <!-- Tool Action Buttons -->
+      <div class="space-y-2.5 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Paint Mode -->
+          <button
+            id="toolPaintBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-xs transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+            Paint
+          </button>
+
+          <!-- Scroll / Move Mode -->
+          <button
+            id="toolPanBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
+            </svg>
+            Scroll / Move
+          </button>
+
+          <!-- Eraser Mode -->
+          <button
+            id="toolEraseBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            Eraser
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Clear All -->
+          <button
+            id="clearAllBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            Clear All
+          </button>
+
+          <!-- Undo Clear -->
+          <button
+            id="undoClearBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition"
+          >
+            Undo Clear
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <hr class="border-gray-100" />
+
+    <!-- ==================== SECTION 3 & 4: NAMING & ARDUINO CODE ==================== -->
+    <section class="space-y-4">
+      <h2 class="text-base sm:text-lg font-bold text-gray-900 leading-snug">
+        3. Name ပေးခြင်း & 4. Arduino Code ထုတ်ပေးခြင်း
+      </h2>
+
+      <!-- Generate & Hide/Show Controls -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="generateCodeBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          Generate Code
+        </button>
+
+        <button
+          id="toggleCodeBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+          </svg>
+          <span id="toggleCodeText">Hide</span>
+        </button>
+      </div>
+
+      <!-- Function Name, Buffer Name & Non-Zero Checkbox Card -->
+      <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3.5 shadow-2xs">
+        <!-- Function Name -->
+        <div class="flex items-center justify-between gap-3">
+          <label for="funcNameInput" class="text-xs sm:text-sm font-bold text-gray-700 leading-tight">
+            Function<br class="sm:hidden" /> Name
+          </label>
+          <input
+            id="funcNameInput"
+            type="text"
+            value="Array_3"
+            class="w-44 sm:w-56 text-right font-mono font-bold text-sm text-gray-900 bg-white border border-gray-200 rounded-2xl px-4 py-2.5 focus:outline-none focus:border-sky-500"
+          />
+        </div>
+
+        <!-- Buffer Name -->
+        <div class="flex items-center justify-between gap-3">
+          <label for="bufferNameInput" class="text-xs sm:text-sm font-bold text-gray-700 leading-tight">
+            Buffer Name
+          </label>
+          <input
+            id="bufferNameInput"
+            type="text"
+            value="a16x25"
+            class="w-44 sm:w-56 text-right font-mono font-bold text-sm text-gray-900 bg-white border border-gray-200 rounded-2xl px-4 py-2.5 focus:outline-none focus:border-sky-500"
+          />
+        </div>
+
+        <hr class="border-gray-100" />
+
+        <!-- Non-zero channels checkbox -->
+        <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+          <div>
+            <span class="block text-xs sm:text-sm font-semibold text-gray-800">
+              0 မဟုတ်သော Channel များသာ ထုတ်မည်
+            </span>
+            <span class="block text-[11px] text-gray-400">
+              (Non-zero channels only for Direct Assignment)
+            </span>
+          </div>
+          <input
+            id="nonZeroCheckbox"
+            type="checkbox"
+            checked
+            class="w-5 h-5 rounded accent-sky-600 cursor-pointer shrink-0"
+          />
+        </label>
+      </div>
+
+      <!-- ==================== CODE OUTPUTS CONTAINER ==================== -->
+      <div id="codeOutputsWrapper" class="space-y-4">
+
+        <!-- FORMAT 1 CARD: Direct Assignment -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="bg-emerald-100 text-emerald-800 text-[11px] sm:text-xs font-bold px-3 py-1.5 rounded-full leading-tight">
+              ပုံစံ (၁) · Direct Assignment
+            </span>
+            <span id="format1Meta" class="text-[11px] font-mono text-gray-400 text-right leading-tight">
+              a16x25[r][c][0..2] ·<br />Arduino C++
+            </span>
+          </div>
+
+          <!-- Code Display -->
+          <div class="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 max-h-72 overflow-auto custom-scrollbar">
+            <pre id="codeOutput1" class="font-mono text-xs sm:text-[13px] text-gray-800 leading-relaxed whitespace-pre"></pre>
+          </div>
+
+          <!-- Copy Button 1 -->
+          <button
+            id="copyFormat1Btn"
+            type="button"
+            class="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-full shadow-xs transition"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+            </svg>
+            <span>Copy Direct Assignment ([0][0][1] = 255;)</span>
+          </button>
+        </div>
+
+        <!-- FORMAT 2 CARD: Combined inside void Array_3() with ONLY Used Color Cases -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="bg-sky-100 text-sky-800 text-[11px] sm:text-xs font-bold px-3 py-1.5 rounded-full leading-tight">
+              ပုံစံ (၂) · Matrix (1, 0 Format)
+            </span>
+            <span id="format2Meta" class="text-[11px] font-mono text-gray-400 text-right leading-tight">
+              PIXEL[16][25] ·<br />Arduino C++
+            </span>
+          </div>
+
+          <!-- Active Color Count Info Pill -->
+          <div class="flex items-center justify-between bg-sky-50/70 border border-sky-100 rounded-xl px-3 py-2 text-[11px] sm:text-xs text-sky-900">
+            <span>ပုံထဲတွင် ပါဝင်သော အရောင်အရေအတွက်:</span>
+            <span id="usedColorsBadge" class="font-bold bg-sky-600 text-white px-2.5 py-0.5 rounded-full">
+              0 Colors (0 Cases)
+            </span>
+          </div>
+
+          <!-- Code Display -->
+          <div class="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 max-h-80 overflow-auto custom-scrollbar">
+            <pre id="codeOutput2" class="font-mono text-xs sm:text-[13px] text-gray-800 leading-relaxed whitespace-pre"></pre>
+          </div>
+
+          <!-- Copy Buttons for Format 2 -->
+          <div class="space-y-2">
+            <button
+              id="copyFormat2FullBtn"
+              type="button"
+              class="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-full shadow-xs transition"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+              </svg>
+              <span>Copy Matrix Code (1, 0 Format)</span>
+            </button>
+
+            <button
+              id="copyFormat2DataBtn"
+              type="button"
+              class="w-full flex items-center justify-center gap-2 bg-white hover:bg-gray-50 active:scale-[0.99] text-gray-800 border border-gray-200 font-bold text-xs sm:text-sm py-2.5 px-4 rounded-full transition"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <span>Copy PIXEL Data Only ({0,0,1...})</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Toast Notification (Replaces alert()) -->
+  <div
+    id="toastMessage"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2"
+  >
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toastText">Copied to clipboard!</span>
+  </div>
+
+  <script>
+    /**
+     * 20 RGB Colors (ID 0 to 19) with exact RGB values
+     */
+    const COLORS = [
+      { id: 0,  name: 'OFF',        hex: '#1e242b', r: 0,   g: 0,   b: 0,   border: false },
+      { id: 1,  name: 'GREEN',      hex: '#00ff00', r: 0,   g: 255, b: 0,   border: false },
+      { id: 2,  name: 'RED',        hex: '#ff0000', r: 255, g: 0,   b: 0,   border: false },
+      { id: 3,  name: 'BLUE',       hex: '#0000ff', r: 0,   g: 0,   b: 255, border: false },
+      { id: 4,  name: 'YELLOW',     hex: '#ffff00', r: 255, g: 255, b: 0,   border: false },
+      { id: 5,  name: 'ORANGE',     hex: '#ff8c00', r: 255, g: 140, b: 0,   border: false },
+      { id: 6,  name: 'PURPLE',     hex: '#b400ff', r: 180, g: 0,   b: 255, border: false },
+      { id: 7,  name: 'CYAN',       hex: '#00ffff', r: 0,   g: 255, b: 255, border: false },
+      { id: 8,  name: 'WHITE',      hex: '#ffffff', r: 255, g: 255, b: 255, border: true  },
+      { id: 9,  name: 'PINK',       hex: '#ff3296', r: 255, g: 50,  b: 150, border: false },
+      { id: 10, name: 'LIME',       hex: '#96ff00', r: 150, g: 255, b: 0,   border: false },
+      { id: 11, name: 'MAGENTA',    hex: '#ff00ff', r: 255, g: 0,   b: 255, border: false },
+      { id: 12, name: 'SKY BLUE',   hex: '#32b4ff', r: 50,  g: 180, b: 255, border: false },
+      { id: 13, name: 'GOLD',       hex: '#ffbe00', r: 255, g: 190, b: 0,   border: false },
+      { id: 14, name: 'CORAL',      hex: '#ff5a5a', r: 255, g: 90,  b: 90,  border: false },
+      { id: 15, name: 'TEAL',       hex: '#00b48c', r: 0,   g: 180, b: 140, border: false },
+      { id: 16, name: 'INDIGO',     hex: '#4b0082', r: 75,  g: 0,   b: 130, border: false },
+      { id: 17, name: 'VIOLET',     hex: '#c864ff', r: 200, g: 100, b: 255, border: false },
+      { id: 18, name: 'MINT',       hex: '#64ffb4', r: 100, g: 255, b: 180, border: false },
+      { id: 19, name: 'WARM WHITE', hex: '#ffdcaa', r: 255, g: 220, b: 170, border: true  },
+    ];
+
+    // Application State
+    const state = {
+      rows: 16,
+      cols: 25,
+      selectedColorId: 1, // Default GREEN (ID: 1)
+      tool: 'paint',      // 'paint' | 'pan' | 'erase'
+      zoom: 100,          // Percentage: 100% to 350%
+      grid: [],           // 2D array [row][col] of color IDs
+      backupGrid: null,   // For Undo Clear
+      isDrawing: false,
+      bufferManuallyEdited: false,
+      codeVisible: true,
+    };
+
+    // DOM Elements
+    const els = {
+      headerSubtitle: document.getElementById('headerSubtitle'),
+      totalPixelsBadge: document.getElementById('totalPixelsBadge'),
+      rowsInput: document.getElementById('rowsInput'),
+      colsInput: document.getElementById('colsInput'),
+      presetBtns: document.querySelectorAll('.preset-btn'),
+      paletteContainer: document.getElementById('paletteContainer'),
+      selectedColorDot: document.getElementById('selectedColorDot'),
+      selectedColorLabel: document.getElementById('selectedColorLabel'),
+      zoomOutBtn: document.getElementById('zoomOutBtn'),
+      zoomPercentText: document.getElementById('zoomPercentText'),
+      zoomInBtn: document.getElementById('zoomInBtn'),
+      zoomResetBtn: document.getElementById('zoomResetBtn'),
+      colRangeLabel: document.getElementById('colRangeLabel'),
+      rowRangeLabel: document.getElementById('rowRangeLabel'),
+      gridScrollViewport: document.getElementById('gridScrollViewport'),
+      pixelGrid: document.getElementById('pixelGrid'),
+      toolPaintBtn: document.getElementById('toolPaintBtn'),
+      toolPanBtn: document.getElementById('toolPanBtn'),
+      toolEraseBtn: document.getElementById('toolEraseBtn'),
+      clearAllBtn: document.getElementById('clearAllBtn'),
+      undoClearBtn: document.getElementById('undoClearBtn'),
+      generateCodeBtn: document.getElementById('generateCodeBtn'),
+      toggleCodeBtn: document.getElementById('toggleCodeBtn'),
+      toggleCodeText: document.getElementById('toggleCodeText'),
+      funcNameInput: document.getElementById('funcNameInput'),
+      bufferNameInput: document.getElementById('bufferNameInput'),
+      nonZeroCheckbox: document.getElementById('nonZeroCheckbox'),
+      codeOutputsWrapper: document.getElementById('codeOutputsWrapper'),
+      format1Meta: document.getElementById('format1Meta'),
+      format2Meta: document.getElementById('format2Meta'),
+      usedColorsBadge: document.getElementById('usedColorsBadge'),
+      codeOutput1: document.getElementById('codeOutput1'),
+      codeOutput2: document.getElementById('codeOutput2'),
+      copyFormat1Btn: document.getElementById('copyFormat1Btn'),
+      copyFormat2FullBtn: document.getElementById('copyFormat2FullBtn'),
+      copyFormat2DataBtn: document.getElementById('copyFormat2DataBtn'),
+      toastMessage: document.getElementById('toastMessage'),
+      toastText: document.getElementById('toastText'),
+    };
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      els.toastText.textContent = msg;
+      els.toastMessage.classList.remove('opacity-0', 'translate-y-2');
+      els.toastMessage.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        els.toastMessage.classList.add('opacity-0', 'translate-y-2');
+        els.toastMessage.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    /**
+     * Initialize or resize the 2D pixel grid while preserving existing pixels
+     */
+    function initGrid(newRows, newCols) {
+      const nextGrid = Array.from({ length: newRows }, (_, r) =>
+        Array.from({ length: newCols }, (_, c) => {
+          if (state.grid[r] && typeof state.grid[r][c] === 'number') {
+            return state.grid[r][c];
+          }
+          return 0;
+        })
+      );
+      state.rows = newRows;
+      state.cols = newCols;
+      state.grid = nextGrid;
+    }
+
+    /**
+     * Render the 20-color palette cards
+     */
+    function renderPalette() {
+      els.paletteContainer.innerHTML = '';
+      COLORS.forEach((color) => {
+        const isSelected = color.id === state.selectedColorId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `relative flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-all ${
+          isSelected
+            ? 'border-sky-500 bg-sky-50/40 ring-2 ring-sky-200/70 shadow-2xs'
+            : 'border-gray-200 bg-white hover:bg-gray-50'
+        }`;
+
+        const swatchBorder = color.border ? 'border border-gray-300' : 'border border-black/10';
+
+        btn.innerHTML = `
+          <span
+            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl shrink-0 ${swatchBorder}"
+            style="background-color: ${color.hex};"
+          ></span>
+          <div class="min-w-0 flex-1">
+            <div class="text-[11px] sm:text-xs font-extrabold text-gray-900 truncate">
+              ${color.name}
+            </div>
+            <div class="text-[10px] sm:text-[11px] font-semibold text-gray-400">
+              ID: ${color.id}
+            </div>
+          </div>
+          ${
+            isSelected
+              ? `<span class="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>`
+              : ''
+          }
+        `;
+
+        btn.addEventListener('click', () => {
+          state.selectedColorId = color.id;
+          // Switch back to Paint mode if user was in Pan or Erase
+          if (state.tool !== 'paint') {
+            setTool('paint');
+          }
+          updateSelectedColorUI();
+          renderPalette();
+        });
+
+        els.paletteContainer.appendChild(btn);
+      });
+    }
+
+    function updateSelectedColorUI() {
+      const c = COLORS[state.selectedColorId] || COLORS[1];
+      els.selectedColorDot.style.backgroundColor = c.hex;
+      els.selectedColorLabel.textContent = `Selected: ${c.name} (ID: ${c.id})`;
+    }
+
+    /**
+     * Render the interactive LED pixel grid
+     */
+    function renderGrid() {
+      const { rows, cols, zoom } = state;
+      els.colRangeLabel.textContent = `Column: 0 - ${cols - 1}`;
+      els.rowRangeLabel.textContent = `Row: 0 - ${rows - 1}`;
+
+      els.pixelGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      els.pixelGrid.style.width = `${zoom}%`;
+      els.pixelGrid.innerHTML = '';
+
+      const fragment = document.createDocumentFragment();
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const colorId = state.grid[r][c];
+          const colorObj = COLORS[colorId] || COLORS[0];
+
+          const cell = document.createElement('div');
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.className = 'aspect-square rounded-[3px] sm:rounded-[4px] cursor-pointer transition-colors duration-75';
+          cell.style.backgroundColor = colorObj.hex;
+
+          fragment.appendChild(cell);
+        }
+      }
+      els.pixelGrid.appendChild(fragment);
+    }
+
+    /**
+     * Paint or erase a single pixel at (r, c)
+     */
+    function applyToolAt(r, c, cellElement = null) {
+      if (state.tool === 'pan') return;
+      if (r < 0 || r >= state.rows || c < 0 || c >= state.cols) return;
+
+      const targetColorId = state.tool === 'erase' ? 0 : state.selectedColorId;
+      if (state.grid[r][c] === targetColorId) return;
+
+      state.grid[r][c] = targetColorId;
+      const colorObj = COLORS[targetColorId] || COLORS[0];
+
+      const el =
+        cellElement ||
+        els.pixelGrid.querySelector(`div[data-r="${r}"][data-c="${c}"]`);
+      if (el) {
+        el.style.backgroundColor = colorObj.hex;
+      }
+
+      generateCodes();
+    }
+
+    /**
+     * Update Zoom Level (100% to 350%)
+     */
+    function setZoom(newZoom) {
+      state.zoom = Math.max(100, Math.min(350, newZoom));
+      els.zoomPercentText.textContent = `${state.zoom}%`;
+      els.pixelGrid.style.width = `${state.zoom}%`;
+    }
+
+    /**
+     * Switch active tool ('paint' | 'pan' | 'erase')
+     */
+    function setTool(toolName) {
+      state.tool = toolName;
+
+      const activeClasses = ['bg-slate-900', 'text-white', 'shadow-xs'];
+      const inactiveClasses = ['bg-white', 'text-gray-700', 'border', 'border-gray-200', 'hover:bg-gray-50'];
+
+      [
+        { name: 'paint', el: els.toolPaintBtn },
+        { name: 'pan',   el: els.toolPanBtn   },
+        { name: 'erase', el: els.toolEraseBtn },
+      ].forEach(({ name, el }) => {
+        el.classList.remove(...activeClasses, ...inactiveClasses);
+        if (name === toolName) {
+          el.classList.add(...activeClasses);
+        } else {
+          el.classList.add(...inactiveClasses);
+        }
+      });
+
+      // Allow native touch scrolling when Scroll / Move mode is active
+      if (toolName === 'pan') {
+        els.pixelGrid.style.touchAction = 'auto';
+      } else {
+        els.pixelGrid.style.touchAction = 'none';
+      }
+    }
+
+    /**
+     * Update Matrix Size & Header Badges
+     */
+    function updateMatrixDimensions(newRows, newCols) {
+      const r = Math.max(1, Math.min(64, parseInt(newRows, 10) || 1));
+      const c = Math.max(1, Math.min(64, parseInt(newCols, 10) || 1));
+
+      els.rowsInput.value = r;
+      els.colsInput.value = c;
+
+      initGrid(r, c);
+
+      els.headerSubtitle.textContent = `ESP32 · WS2811 / WS2812B · ${r} × ${c}`;
+      els.totalPixelsBadge.textContent = `${r * c} Pixels`;
+
+      if (!state.bufferManuallyEdited) {
+        els.bufferNameInput.value = `a${r}x${c}`;
+      }
+
+      // Highlight matching preset button
+      els.presetBtns.forEach((btn) => {
+        const pr = parseInt(btn.dataset.rows, 10);
+        const pc = parseInt(btn.dataset.cols, 10);
+        if (pr === r && pc === c) {
+          btn.className = 'preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-sky-600 bg-sky-600 text-white shadow-xs transition';
+        } else {
+          btn.className = 'preset-btn px-3.5 py-1.5 rounded-full text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 transition';
+        }
+      });
+
+      renderGrid();
+      generateCodes();
+    }
+
+    /**
+     * Generate Both Arduino C++ Code Formats
+     * Format 1: Direct Channel Assignment (`a16x25[r][c][ch] = val;`)
+     * Format 2: All combined inside `void {funcName}() { ... }`:
+     *   - clear{bufferName}();
+     *   - Legend comments for used colors
+     *   - const byte PIXEL[rows][cols] = { ... };
+     *   - Convert Color ID to RGB loop with switch(PIXEL[r][c]) containing ONLY the cases for colors painted in the grid!
+     */
+    function generateCodes() {
+      const funcName = (els.funcNameInput.value || 'Array_3').trim().replace(/\s+/g, '_');
+      const bufferName = (els.bufferNameInput.value || `a${state.rows}x${state.cols}`).trim().replace(/\s+/g, '_');
+      const nonZeroOnly = els.nonZeroCheckbox.checked;
+
+      els.format1Meta.innerHTML = `${bufferName}[r][c][0..2] ·<br />Arduino C++`;
+      els.format2Meta.innerHTML = `PIXEL[${state.rows}][${state.cols}] ·<br />Arduino C++`;
+
+      // ---------------- FORMAT 1: Direct Assignment ----------------
+      const f1Lines = [];
+      f1Lines.push(`void ${funcName}() {`);
+      f1Lines.push(`  clear${bufferName}();`);
+      f1Lines.push('');
+
+      let hasAnyLitPixel = false;
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const id = state.grid[r][c];
+          if (id === 0) continue;
+          const color = COLORS[id] || COLORS[0];
+          const channels = [color.r, color.g, color.b];
+
+          channels.forEach((val, chIdx) => {
+            if (!nonZeroOnly || val > 0) {
+              f1Lines.push(`  ${bufferName}[${r}][${c}][${chIdx}] = ${val};`);
+              hasAnyLitPixel = true;
+            }
+          });
+        }
+      }
+
+      if (!hasAnyLitPixel) {
+        f1Lines.push('  // No active pixels selected yet');
+      }
+      f1Lines.push('}');
+      els.codeOutput1.textContent = f1Lines.join('\n');
+
+      // ---------------- FORMAT 2: Combined inside void Array_3() ----------------
+      // Detect ONLY the distinct non-zero color IDs actually painted on the grid
+      const usedColorIdSet = new Set();
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const id = state.grid[r][c];
+          if (id > 0) {
+            usedColorIdSet.add(id);
+          }
+        }
+      }
+
+      const usedColorIds = Array.from(usedColorIdSet).sort((a, b) => a - b);
+      const count = usedColorIds.length;
+      els.usedColorsBadge.textContent = `${count} Color${count === 1 ? '' : 's'} (${count} Case${count === 1 ? '' : 's'})`;
+
+      // Build PIXEL 2D array lines (indented inside function)
+      const matrixRowsIndented = [];
+      const matrixRowsRaw = [];
+      for (let r = 0; r < state.rows; r++) {
+        const rowStr = state.grid[r].join(',');
+        const comma = r < state.rows - 1 ? ',' : '';
+        matrixRowsIndented.push(`    {${rowStr}}${comma}`);
+        matrixRowsRaw.push(`  {${rowStr}}${comma}`);
+      }
+
+      const rawPixelArrayBlock = [
+        `const byte PIXEL[${state.rows}][${state.cols}] = {`,
+        ...matrixRowsRaw,
+        `};`,
+      ].join('\n');
+
+      // Build complete combined function matching user's requested structure
+      const f2Lines = [];
+      f2Lines.push(`void ${funcName}() {`);
+      f2Lines.push(`  clear${bufferName}();`);
+      f2Lines.push('');
+      f2Lines.push('  // 0 = OFF');
+      usedColorIds.forEach((id) => {
+        const col = COLORS[id];
+        f2Lines.push(`  // ${col.id} = ${col.name}`);
+      });
+      f2Lines.push('');
+      f2Lines.push(`  const byte PIXEL[${state.rows}][${state.cols}] = {`);
+      f2Lines.push(...matrixRowsIndented);
+      f2Lines.push(`  };`);
+      f2Lines.push('');
+      f2Lines.push(`  // Convert Color ID to RGB`);
+      f2Lines.push(`  for (byte r = 0; r < ${state.rows}; r++) {`);
+      f2Lines.push(`    for (byte c = 0; c < ${state.cols}; c++) {`);
+      if (usedColorIds.length > 0) {
+        f2Lines.push(`      switch (PIXEL[r][c]) {`);
+        usedColorIds.forEach((id, idx) => {
+          const col = COLORS[id];
+          f2Lines.push(`        case ${col.id}:  // ${col.name}`);
+          f2Lines.push(`          ${bufferName}[r][c][0] = ${col.r};`);
+          f2Lines.push(`          ${bufferName}[r][c][1] = ${col.g};`);
+          f2Lines.push(`          ${bufferName}[r][c][2] = ${col.b};`);
+          f2Lines.push(`          break;`);
+          if (idx < usedColorIds.length - 1) {
+            f2Lines.push('');
+          }
+        });
+        f2Lines.push(`      }`);
+      } else {
+        f2Lines.push(`      // ပုံပေါ်တွင် အရောင်ခြယ်လိုက်ပါက ပါဝင်သော အရောင်၏ case များ ထွက်လာပါမည်`);
+      }
+      f2Lines.push(`    }`);
+      f2Lines.push(`  }`);
+      f2Lines.push(`}`);
+
+      els.codeOutput2.textContent = f2Lines.join('\n');
+      els.codeOutput2.dataset.matrixOnly = rawPixelArrayBlock;
+    }
+
+    /**
+     * Copy helper compatible with sandboxed iFrames and mobile browsers
+     */
+    function copyTextToClipboard(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (err) {
+        showToast('Copy failed. Please select and copy manually.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // ==================== EVENT LISTENERS ====================
+
+    // Matrix inputs
+    els.rowsInput.addEventListener('change', () => {
+      updateMatrixDimensions(els.rowsInput.value, els.colsInput.value);
+    });
+    els.colsInput.addEventListener('change', () => {
+      updateMatrixDimensions(els.rowsInput.value, els.colsInput.value);
+    });
+
+    // Quick preset buttons
+    els.presetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateMatrixDimensions(btn.dataset.rows, btn.dataset.cols);
+      });
+    });
+
+    // Zoom controls
+    els.zoomInBtn.addEventListener('click', () => setZoom(state.zoom + 25));
+    els.zoomOutBtn.addEventListener('click', () => setZoom(state.zoom - 25));
+    els.zoomResetBtn.addEventListener('click', () => setZoom(100));
+
+    // Grid Mouse & Touch Drawing
+    els.pixelGrid.addEventListener('mousedown', (e) => {
+      if (state.tool === 'pan') return;
+      const cell = e.target.closest('div[data-r]');
+      if (!cell) return;
+      state.isDrawing = true;
+      applyToolAt(parseInt(cell.dataset.r, 10), parseInt(cell.dataset.c, 10), cell);
+    });
+
+    els.pixelGrid.addEventListener('mouseover', (e) => {
+      if (!state.isDrawing || state.tool === 'pan') return;
+      const cell = e.target.closest('div[data-r]');
+      if (!cell) return;
+      applyToolAt(parseInt(cell.dataset.r, 10), parseInt(cell.dataset.c, 10), cell);
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isDrawing = false;
+    });
+
+    // Touch events for smooth mobile drawing
+    els.pixelGrid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (state.tool === 'pan') return;
+        const touch = e.touches[0];
+        const target = document.elementFromPoint(touch.clientX, touch.clientY);
+        const cell = target && target.closest('div[data-r]');
+        if (!cell) return;
+        e.preventDefault();
+        state.isDrawing = true;
+        applyToolAt(parseInt(cell.dataset.r, 10), parseInt(cell.dataset.c, 10), cell);
+      },
+      { passive: false }
+    );
+
+    els.pixelGrid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!state.isDrawing || state.tool === 'pan') return;
+        const touch = e.touches[0];
+        const target = document.elementFromPoint(touch.clientX, touch.clientY);
+        const cell = target && target.closest('div[data-r]');
+        if (!cell) return;
+        e.preventDefault();
+        applyToolAt(parseInt(cell.dataset.r, 10), parseInt(cell.dataset.c, 10), cell);
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('touchend', () => {
+      state.isDrawing = false;
+    });
+
+    // Tool buttons
+    els.toolPaintBtn.addEventListener('click', () => setTool('paint'));
+    els.toolEraseBtn.addEventListener('click', () => setTool('erase'));
+    els.toolPanBtn.addEventListener('click', () => {
+      setTool('pan');
+      showToast('Scroll / Move mode: လက်ဖြင့် Grid ကို ရွှေ့နိုင်ပါပြီ');
+    });
+
+    // Clear All & Undo Clear
+    els.clearAllBtn.addEventListener('click', () => {
+      state.backupGrid = state.grid.map((row) => [...row]);
+      state.grid = Array.from({ length: state.rows }, () => Array(state.cols).fill(0));
+      renderGrid();
+      generateCodes();
+      showToast('Grid cleared! (Undo Clear ဖြင့် ပြန်ယူနိုင်သည်)');
+    });
+
+    els.undoClearBtn.addEventListener('click', () => {
+      if (!state.backupGrid) {
+        showToast('ပြန်ယူစရာ Data မရှိသေးပါ');
+        return;
+      }
+      state.grid = state.backupGrid.map((row) => [...row]);
+      state.rows = state.grid.length;
+      state.cols = state.grid[0].length;
+      els.rowsInput.value = state.rows;
+      els.colsInput.value = state.cols;
+      renderGrid();
+      generateCodes();
+      showToast('Restored previous drawing!');
+    });
+
+    // Code settings & generation
+    els.funcNameInput.addEventListener('input', generateCodes);
+    els.bufferNameInput.addEventListener('input', () => {
+      state.bufferManuallyEdited = true;
+      generateCodes();
+    });
+    els.nonZeroCheckbox.addEventListener('change', generateCodes);
+
+    els.generateCodeBtn.addEventListener('click', () => {
+      generateCodes();
+      showToast('Arduino Code အသစ်ထုတ်ပြီးပါပြီ!');
+    });
+
+    els.toggleCodeBtn.addEventListener('click', () => {
+      state.codeVisible = !state.codeVisible;
+      els.codeOutputsWrapper.classList.toggle('hidden', !state.codeVisible);
+      els.toggleCodeText.textContent = state.codeVisible ? 'Hide' : 'Show';
+    });
+
+    // Copy buttons
+    els.copyFormat1Btn.addEventListener('click', () => {
+      copyTextToClipboard(els.codeOutput1.textContent, 'Copied Direct Assignment Code!');
+    });
+
+    els.copyFormat2FullBtn.addEventListener('click', () => {
+      copyTextToClipboard(els.codeOutput2.textContent, 'Copied Matrix Code (1, 0 Format)!');
+    });
+
+    els.copyFormat2DataBtn.addEventListener('click', () => {
+      copyTextToClipboard(els.codeOutput2.dataset.matrixOnly || '', 'Copied PIXEL Data Array!');
+    });
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      initGrid(16, 25);
+      renderPalette();
+      updateSelectedColorUI();
+      setTool('paint');
+      renderGrid();
+      generateCodes();
+    });
+  </script>
+</body>
+</html>
